@@ -1,0 +1,88 @@
+/***************************************************
+   Blynk + Finger Count Control (ESP32)
+***************************************************/
+
+#define BLYNK_TEMPLATE_ID "TMPL3GbH3IeSw"
+#define BLYNK_TEMPLATE_NAME "CONTROL DASHBOARD"
+#define BLYNK_AUTH_TOKEN "x4aj6ucoGb31rUyFMrla3W80AOoxBKd4"  // replace with your token
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <BlynkSimpleEsp32.h>
+
+// WiFi credentials
+char ssid[] = "sujay";
+char pass[] = "12345678";
+
+// Blynk auth token
+char auth[] = BLYNK_AUTH_TOKEN;
+
+// Web server for Python updates
+WebServer server(80);
+
+// LED pins
+int leds[] = {2, 4, 5, 18, 19};
+int ledStates[5] = {0, 0, 0, 0, 0}; // track states
+
+// Function: set LED and update Blynk
+void setLED(int i, int state) {
+  digitalWrite(leds[i], state);
+  ledStates[i] = state;
+  Blynk.virtualWrite(i, state);  // keep app in sync
+}
+
+// Handle finger count from Python
+void handleUpdate() {
+  if (server.hasArg("count")) {
+    int count = server.arg("count").toInt();
+    Serial.printf("Finger count: %d\n", count);
+
+    for (int i = 0; i < 5; i++) {
+      if (i < count) setLED(i, HIGH);
+      else setLED(i, LOW);
+    }
+
+    server.send(200, "text/plain", "Updated");
+  } else {
+    server.send(400, "text/plain", "Missing count");
+  }
+}
+
+// Blynk app handlers (manual control)
+BLYNK_WRITE(V0) { setLED(0, param.asInt()); }
+BLYNK_WRITE(V1) { setLED(1, param.asInt()); }
+BLYNK_WRITE(V2) { setLED(2, param.asInt()); }
+BLYNK_WRITE(V3) { setLED(3, param.asInt()); }
+BLYNK_WRITE(V4) { setLED(4, param.asInt()); }
+
+void setup() {
+  Serial.begin(115200);
+
+  // Setup LED pins
+  for (int i = 0; i < 5; i++) {
+    pinMode(leds[i], OUTPUT);
+    setLED(i, LOW);
+  }
+
+  // Start WiFi
+  WiFi.begin(ssid, pass);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nConnected!");
+  Serial.print("ESP32 IP: ");
+  Serial.println(WiFi.localIP());
+
+  // Start web server
+  server.on("/update", handleUpdate);
+  server.begin();
+
+  // Start Blynk
+  Blynk.begin(auth, ssid, pass);
+}
+
+void loop() {
+  Blynk.run();
+  server.handleClient();
+}
